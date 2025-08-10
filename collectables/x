@@ -1,0 +1,201 @@
+// playerwithanimation.h
+
+#ifndef PLAYERWITHANIMATION_H
+#define PLAYERWITHANIMATION_H
+
+#include <QGraphicsPixmapItem>
+#include <QTimer>
+#include <QObject>
+#include <QList>
+#include <QPixmap>
+
+class PlayerWithAnimation : public QObject, public QGraphicsPixmapItem
+{
+    Q_OBJECT
+public:
+    // Constructor takes a list of image paths, and initial position/size
+    PlayerWithAnimation(const QList<QString>& imagePaths, int x, int y, int width, int height);
+
+signals:
+    void scoreChanged(int newScore);
+
+public slots:
+    // Slot to handle the player's position movement
+    void move();
+    // Slot to handle the animation of the player's frames
+    void animate();
+
+private:
+    QList<QPixmap> m_animationFrames;
+    int m_currentFrameIndex;
+    QTimer *m_moveTimer;
+    QTimer *m_animationTimer;
+};
+
+#endif // PLAYERWITHANIMATION_H
+
+// playerwithanimation.cpp
+
+#include "playerwithanimation.h"
+#include <QDebug>
+
+PlayerWithAnimation::PlayerWithAnimation(const QList<QString>& imagePaths, int x, int y, int width, int height)
+    : m_currentFrameIndex(0)
+{
+    // Load all the animation frames from the provided list of paths
+    for (const QString& path : imagePaths) {
+        QPixmap pixmap(path);
+        // Scale each frame to the desired width and height
+        QPixmap scaledPixmap = pixmap.scaled(width, height, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        m_animationFrames.append(scaledPixmap);
+    }
+
+    // Set the initial pixmap to the first frame
+    if (!m_animationFrames.isEmpty()) {
+        setPixmap(m_animationFrames.first());
+    }
+
+    // Set the initial position of the player
+    setPos(x, y);
+
+    // Create a timer to handle the player's position movement (e.g., 35ms for 30 FPS)
+    m_moveTimer = new QTimer(this);
+    connect(m_moveTimer, &QTimer::timeout, this, &PlayerWithAnimation::move);
+    m_moveTimer->start(35);
+
+    // Create a separate timer to control the animation speed (e.g., 100ms for 10 FPS)
+    m_animationTimer = new QTimer(this);
+    connect(m_animationTimer, &QTimer::timeout, this, &PlayerWithAnimation::animate);
+    m_animationTimer->start(100);
+}
+
+void PlayerWithAnimation::move()
+{
+    // This is where you would place your keyboard input and position update logic.
+    // The player's position is updated here.
+    // ...
+}
+
+void PlayerWithAnimation::animate()
+{
+    // Check if there are any frames to animate
+    if (m_animationFrames.isEmpty()) {
+        return;
+    }
+
+    // Move to the next frame
+    m_currentFrameIndex++;
+
+    // Wrap the index around if we reach the end of the frames list
+    if (m_currentFrameIndex >= m_animationFrames.size()) {
+        m_currentFrameIndex = 0;
+    }
+
+    // Set the pixmap to the new frame, which updates the visual
+    setPixmap(m_animationFrames.at(m_currentFrameIndex));
+}
+
+// The collectableitemwithimage.h and cpp files remain unchanged.
+// For brevity, I've omitted them here but they are still part of the updated Canvas.
+
+// gamescene.h (Partial)
+
+#ifndef GAMESCENE_H
+#define GAMESCENE_H
+
+#include <QGraphicsScene>
+#include <QTimer>
+#include <QGraphicsTextItem>
+#include "playerwithanimation.h" // Use the new player class
+#include "collectableitemwithimage.h" // Use the new collectable class
+
+class GameScene : public QGraphicsScene
+{
+    Q_OBJECT
+public:
+    GameScene(QObject* parent = nullptr);
+
+    // Other members remain the same...
+
+public slots:
+    void spawnCollectable();
+    void checkCollisions();
+
+signals:
+    void scoreChanged(int newScore);
+
+private:
+    PlayerWithAnimation* player; // Use the new player class
+    QTimer* spawnTimer;
+    QGraphicsTextItem* scoreText;
+    int currentScore;
+};
+
+#endif // GAMESCENE_H
+
+// gamescene.cpp (Partial)
+
+#include "gamescene.h"
+#include <QGraphicsPixmapItem>
+#include <QRandomGenerator>
+
+GameScene::GameScene(QObject *parent)
+    : QGraphicsScene(parent), currentScore(0)
+{
+    // Set the scene dimensions
+    setSceneRect(0, 0, 800, 600);
+    setBackgroundBrush(QColor("#4169e1")); // Royal Blue
+
+    // Create a list of image paths for the animation frames
+    QList<QString> playerFrames;
+    // These are placeholder images. Replace them with your own sprite frames.
+    playerFrames << "https://placehold.co/50x50/FFFFFF/000000?text=P1"
+                 << "https://placehold.co/50x50/FFFFFF/000000?text=P2"
+                 << "https://placehold.co/50x50/FFFFFF/000000?text=P3";
+
+    // The player is now a PlayerWithAnimation, initialized with the list of frames
+    player = new PlayerWithAnimation(playerFrames, 375, 520, 50, 50);
+    addItem(player);
+
+    // Setup the score display
+    scoreText = new QGraphicsTextItem("Score: 0");
+    scoreText->setFont(QFont("Arial", 24));
+    scoreText->setDefaultTextColor(Qt::white);
+    scoreText->setPos(10, 10);
+    addItem(scoreText);
+
+    // Setup the timer to spawn collectables
+    spawnTimer = new QTimer(this);
+    connect(spawnTimer, &QTimer::timeout, this, &GameScene::spawnCollectable);
+    spawnTimer->start(2000);
+
+    // Connect the player's score change signal to the scene's signal
+    connect(player, &PlayerWithAnimation::scoreChanged, this, &GameScene::scoreChanged);
+}
+
+void GameScene::spawnCollectable()
+{
+    int randomX = QRandomGenerator::global()->bounded(0, static_cast<int>(sceneRect().width() - 20));
+
+    // Collectables are QGraphicsPixmapItem objects.
+    CollectableItemWithImage* collectable = new CollectableItemWithImage("https://placehold.co/20x20/FFD700/000000?text=Coin", 10);
+    collectable->setPos(randomX, 0);
+    addItem(collectable);
+
+    // Other logic to move the collectable downwards...
+}
+
+void GameScene::checkCollisions()
+{
+    QList<QGraphicsItem*> collidingItems = player->collidingItems();
+    for (QGraphicsItem* item : collidingItems) {
+        // Cast to the correct class name
+        CollectableItemWithImage* collectable = dynamic_cast<CollectableItemWithImage*>(item);
+        if (collectable) {
+            currentScore += collectable->value();
+            scoreText->setPlainText(QString("Score: %1").arg(currentScore));
+            removeItem(collectable);
+            delete collectable;
+        }
+    }
+}
